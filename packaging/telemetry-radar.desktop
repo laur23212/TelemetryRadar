@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Telemetry Radar
+Comment=See which apps send telemetry, what they share, and turn it off
+Exec=telemetry-radar
+Icon=telemetry-radar
+Categories=System;Security;Network;
+Terminal=false

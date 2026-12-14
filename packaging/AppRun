@@ -1,0 +1,8 @@
+#!/bin/sh
+# Telemetry Radar AppImage launcher
+HERE="$(dirname "$(readlink -f "$0")")"
+export LD_LIBRARY_PATH="$HERE/usr/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+# Mono's WinForms needs X11; on Wayland desktops this runs through XWayland.
+if [ -z "$DISPLAY" ] && [ -n "$WAYLAND_DISPLAY" ]; then export DISPLAY=:0; fi
+export MONO_ENV_OPTIONS="${MONO_ENV_OPTIONS:-}"
+exec "$HERE/usr/bin/telemetry-radar" "$@"
