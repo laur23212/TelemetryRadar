@@ -50,10 +50,27 @@ Before changing anything, Telemetry Radar saves the original values, so **Undo**
 
 ![Privacy settings on Windows](docs/screenshots/windows-privacy-settings.png)
 
+### Hidden compute: is someone else using your computer?
+A second radar shows which programs use your processor and graphics card, and whether you opened them. A program counts as yours when it has a window, runs in an open terminal or has an icon next to the clock (Windows 11). It looks for:
+- **Hidden crypto miners:** known miners (also renamed ones), mining settings in the command, and connections to mining pools. XMRig that you opened yourself is left alone.
+- **Tricks miners use:** going quiet when you open Task Manager, working only while you're away, pretending to be part of Windows or Linux, and running from memory or odd folders.
+- **Windows that flash and disappear:** small commands that opened and closed without you, who started them, and what they did. Scrambled PowerShell commands are unscrambled.
+- **Work done while you're away:** how much processor and graphics card time each program used, with Microsoft's own background work listed separately and explained.
+- **Processor use that no program admits to**, which can be a driver problem or a rootkit.
+
+Each finding explains why it's marked, how the program starts, and lets you stop it, block it (Windows), look up its fingerprint on VirusTotal, or mark it as yours.
+
+Good to know:
+- It judges behaviour, so it can miss things and it can be wrong. It doesn't replace an antivirus.
+- Seeing programs that close within a split second needs administrator rights on Windows. On Linux, programs that live for less than about a quarter of a second can be missed.
+- On Linux, graphics card use is read for NVIDIA cards only, and "away" time needs an X11 desktop.
+
+![Hidden compute on Windows](docs/screenshots/windows-hidden-compute.png)
+
 ### Also
 - **Activity log** of every connection, with search, a telemetry-only filter and CSV export.
 - **Block an app's internet access** with one click through Windows Defender Firewall, and remove the block just as easily (Windows only).
-- Telemetry Radar itself sends nothing anywhere.
+- Telemetry Radar itself sends nothing anywhere. **Look up on VirusTotal** opens your browser with the file's fingerprint, only when you click it.
 
 ## Getting started
 
@@ -127,6 +144,10 @@ On Windows you can compile with the `csc.exe` that ships with .NET Framework, us
 | `src/Collector.cs` | Windows connection collector, plus the demo data |
 | `src/LinuxCollector.cs` | Linux connection collector |
 | `src/Model.cs` | Apps, endpoints, destinations, Windows backend |
+| `src/Compute.cs` | Hidden compute: the detection engine, known miners and background work, demo data |
+| `src/ComputeWindows.cs`, `src/ComputeLinux.cs` | Hidden compute: reading processes, windows and GPU use |
+| `src/ComputeView.cs` | Hidden compute: side panel |
+| `tests/` | Detection tests with made-up computers (`./tests/run.sh`) |
 | `src/RadarView.cs` | The animated radar |
 | `src/Views.cs`, `src/Ui.cs`, `src/MainForm.cs` | Header, detail panel, settings and log views, drawing helpers |
 | `packaging/` | AppImage launcher, desktop entry, icon and Mono config |

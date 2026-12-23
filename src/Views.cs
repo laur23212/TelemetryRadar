@@ -30,16 +30,18 @@ namespace TelemetryRadar
             Th.Dot(g, Th.Hex("#FFB347"), lx + lr + lr * 0.45f, cy + lr * 0.25f, Th.D(2.2f));
             int tx = lx + (int)(lr * 2) + Th.D(12);
             Th.Line(g, "Telemetry Radar", Th.F(12.5f, 1), Th.Text, tx, cy - Th.D(19));
-            Th.Line(g, m.Backend.Os.Display + (m.Backend.IsDemo ? "  ·  DEMO DATA" : ""), Th.F(8f), Th.Faint, tx, cy + Th.D(3));
 
             // tabs
-            var names = new[] { "Radar", "Privacy settings", "Activity log" };
+            var names = new[] { "Radar", "Privacy settings", "Activity log", "Hidden compute" };
             var f = Th.F(9.5f, 1);
             int sharing = m.SharingCount;
-            var widths = names.Select((n, i) => Th.W(g, n, f) + Th.D(36) + (i == 1 && sharing > 0 ? Th.D(28) : 0)).ToArray();
+            int hidden = m.Compute.FlaggedCount;
+            Func<int, int> count = i => i == 1 ? sharing : i == 3 ? hidden : 0;
+            var widths = names.Select((n, i) => Th.W(g, n, f) + Th.D(w < Th.D(1250) ? 24 : 36) + (count(i) > 0 ? Th.D(28) : 0)).ToArray();
             int total = widths.Sum() + Th.D(8);
-            int x = Math.Max(tx + Th.D(260), (w - total) / 2);
+            int x = Math.Max(tx + Th.D(w < Th.D(1250) ? 215 : 260), (w - total) / 2);
             var outer = new Rectangle(x, cy - Th.D(19), total, Th.D(38));
+            Th.Line(g, m.Backend.Os.Display + (m.Backend.IsDemo ? "  ·  DEMO DATA" : ""), Th.F(8f), Th.Faint, tx, cy + Th.D(3), x - tx - Th.D(16));
             Th.FillRound(g, Th.Hover, outer, Th.D(10));
             int ix = x + Th.D(4);
             for (int i = 0; i < names.Length; i++)
@@ -53,11 +55,11 @@ namespace TelemetryRadar
                 }
                 else if (Hov(r)) Th.FillRound(g, Th.A(Color.White, 140), r, Th.D(8));
                 int tw = Th.W(g, names[i], f);
-                int textX = r.X + Th.D(18);
+                int textX = r.X + Th.D(w < Th.D(1250) ? 12 : 18);
                 Th.Line(g, names[i], f, on ? Th.Text : Th.Sub, textX, r.Y + (r.Height - f.Height) / 2);
-                if (i == 1 && sharing > 0)
+                if (count(i) > 0)
                 {
-                    string s = sharing.ToString();
+                    string s = count(i).ToString();
                     var bf = Th.F(7.5f, 1);
                     var br = new Rectangle(textX + tw + Th.D(7), r.Y + (r.Height - Th.D(18)) / 2, Math.Max(Th.D(20), Th.W(g, s, bf) + Th.D(10)), Th.D(18));
                     Th.FillRound(g, Th.Bad, br, br.Height / 2f);

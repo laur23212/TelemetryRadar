@@ -6,8 +6,8 @@ using System.Windows.Forms;
 [assembly: System.Reflection.AssemblyTitle("Telemetry Radar")]
 [assembly: System.Reflection.AssemblyProduct("Telemetry Radar")]
 [assembly: System.Reflection.AssemblyDescription("See which apps on your PC send telemetry, and turn it off.")]
-[assembly: System.Reflection.AssemblyVersion("1.0.0.0")]
-[assembly: System.Reflection.AssemblyFileVersion("1.0.0.0")]
+[assembly: System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly: System.Reflection.AssemblyFileVersion("1.1.0.0")]
 
 namespace TelemetryRadar
 {

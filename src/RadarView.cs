@@ -31,7 +31,11 @@ namespace TelemetryRadar
         public string SelectedKey;
         public bool ByDestination;
         public bool OnlyFlagged;
-        public string PcLabel = "This PC";
+        public string PcLabel = "This PC", EmptyText = "Listening for connections...";
+        /// <summary>Set these to reuse the radar for something other than connections.</summary>
+        public List<Tuple<string, Color>> CustomLegend;
+        public string CustomAll, CustomFlagged;
+        public Func<string> CustomLive;
         public event Action ModeChanged;
 
         readonly Dictionary<string, RadarItem> items = new Dictionary<string, RadarItem>();
@@ -264,7 +268,7 @@ namespace TelemetryRadar
             Th.DrawPc(g, c.X, c.Y - Th.D(2), Th.D(30), Th.Text);
             Th.Centered(g, PcLabel, Th.F(9.5f, 1), Th.Text, new Rectangle((int)(c.X - Th.D(120)), (int)(c.Y + r + Th.D(6)), Th.D(240), Th.D(20)));
             if (order.Count == 0)
-                Th.Centered(g, "Listening for connections...", Th.F(9f), Th.Faint, new Rectangle((int)(c.X - Th.D(160)), (int)(c.Y + r + Th.D(26)), Th.D(320), Th.D(20)));
+                Th.Centered(g, EmptyText, Th.F(9f), Th.Faint, new Rectangle((int)(c.X - Th.D(160)), (int)(c.Y + r + Th.D(26)), Th.D(320), Th.D(20)));
         }
 
         void DrawNode(Graphics g, RadarItem n, bool hover)
@@ -337,6 +341,14 @@ namespace TelemetryRadar
         {
             chips.Clear();
             int x = Th.D(18), y = Th.D(16);
+            if (CustomAll != null)
+            {
+                x = Chip(g, x, y, CustomAll, !OnlyFlagged, () => { OnlyFlagged = false; if (ModeChanged != null) ModeChanged(); });
+                Chip(g, x + Th.D(4), y, CustomFlagged, OnlyFlagged, () => { OnlyFlagged = true; if (ModeChanged != null) ModeChanged(); });
+                Legend(g, CustomLegend);
+                Live(g, CustomLive());
+                return;
+            }
             x = Chip(g, x, y, "Apps", !ByDestination, () => { ByDestination = false; SelectedKey = null; if (ModeChanged != null) ModeChanged(); });
             x = Chip(g, x + Th.D(4), y, "Destinations", ByDestination, () => { ByDestination = true; SelectedKey = null; if (ModeChanged != null) ModeChanged(); });
             x += Th.D(14);
@@ -346,17 +358,24 @@ namespace TelemetryRadar
 
             // legend
             var leg = new[] { Cat.Telemetry, Cat.Advertising, Cat.Analytics, Cat.Crash, Cat.Experiments, Cat.YourData, Cat.Service };
+            Legend(g, leg.Select(cat => Tuple.Create(cat == Cat.Service ? "Normal / other" : Cats.Label(cat), Cats.Color(cat))));
+            Live(g, liveCount + (ByDestination ? " destinations" : " apps") + " connected now");
+        }
+
+        void Legend(Graphics g, IEnumerable<Tuple<string, Color>> leg)
+        {
             int ly = ClientSize.Height - Th.D(30), lx = Th.D(20);
             var lf = Th.F(8f);
-            foreach (var cat in leg)
+            foreach (var e in leg)
             {
-                string t = cat == Cat.Service ? "Normal / other" : Cats.Label(cat);
-                Th.Dot(g, Cats.Color(cat), lx + Th.D(5), ly + Th.D(8), Th.D(4.5f));
-                Th.Line(g, t, lf, Th.Sub, lx + Th.D(14), ly);
-                lx += Th.D(24) + Th.W(g, t, lf);
+                Th.Dot(g, e.Item2, lx + Th.D(5), ly + Th.D(8), Th.D(4.5f));
+                Th.Line(g, e.Item1, lf, Th.Sub, lx + Th.D(14), ly);
+                lx += Th.D(24) + Th.W(g, e.Item1, lf);
             }
+        }
 
-            string live = liveCount + (ByDestination ? " destinations" : " apps") + " connected now";
+        void Live(Graphics g, string live)
+        {
             var f = Th.F(8.5f);
             int w = Th.W(g, live, f);
             Th.Line(g, live, f, Th.Sub, ClientSize.Width - w - Th.D(20), Th.D(22));

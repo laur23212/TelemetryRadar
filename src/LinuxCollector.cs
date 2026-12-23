@@ -244,6 +244,14 @@ namespace TelemetryRadar
             if (p.IconPath != null && p.Path != null) lock (iconPaths) iconPaths[p.Path] = p.IconPath;
         }
 
+        /// <summary>Friendly name and origin of a process, for the hidden compute radar.</summary>
+        public AppFacts Facts(int pid, string comm)
+        {
+            var p = GetProc(pid, comm);
+            if (p.IconPath != null && p.Path != null) lock (iconPaths) iconPaths[p.Path] = p.IconPath;
+            return new AppFacts { Name = p.Name, Publisher = p.Publisher };
+        }
+
         void StartReverse(string ip)
         {
             if (reversePending.Contains(ip)) return;
