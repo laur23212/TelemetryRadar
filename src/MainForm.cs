@@ -33,6 +33,16 @@ namespace TelemetryRadar
         readonly SettingsView settings;
         readonly LogView log;
         readonly System.Windows.Forms.Timer uiTimer;
+        readonly Panel computeTab;
+        readonly RadarView computeRadar;
+        readonly ComputePanel computePanel;
+        readonly IComputeSource computeSource;
+        readonly ComputeEngine engine;
+        readonly TrustStore trust;
+        public ComputeSnapshot Compute = new ComputeSnapshot();
+        readonly HashSet<string> alerted = new HashSet<string>();
+        readonly Dictionary<string, List<string>> autostart = new Dictionary<string, List<string>>();
+        System.Windows.Forms.NotifyIcon tray;
         Thread poller;
         volatile bool running = true;
         DateTime lastCheck = DateTime.MinValue;
@@ -44,6 +54,9 @@ namespace TelemetryRadar
             IsLinux = linux;
             Backend = demo ? (IBackend)new DemoBackend(linux) : (linux ? (IBackend)new LinuxBackend() : new WindowsBackend());
             collector = demo ? (ICollector)new DemoCollector(linux) : (linux ? (ICollector)new LinuxCollector() : new WindowsCollector());
+            computeSource = demo ? new DemoComputeSource(linux) : linux ? (IComputeSource)new LinuxComputeSource() : new WindowsComputeSource();
+            trust = new TrustStore(demo);
+            engine = new ComputeEngine(computeSource, demo ? -1 : Process.GetCurrentProcess().Id, new Dictionary<string, string>(trust.Items));
             BackupLocation = demo ? "%LOCALAPPDATA%\\TelemetryRadar\\backups.json" : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TelemetryRadar", "backups.json");
 
             Text = "Telemetry Radar";
@@ -63,14 +76,29 @@ namespace TelemetryRadar
             radar.BringToFront();
             settings = new SettingsView(this) { Dock = DockStyle.Fill, Visible = false };
             log = new LogView(this) { Dock = DockStyle.Fill, Visible = false };
+            computeRadar = new RadarView
+            {
+                Dock = DockStyle.Fill, Source = BuildComputeItems, PcLabel = radar.PcLabel, EmptyText = "Looking for programs at work...", CustomAll = "Everything at work", CustomFlagged = "Only what needs checking",
+                CustomLegend = new[] { Verdict.Danger, Verdict.Suspicious, Verdict.Background, Verdict.Known, Verdict.Yours }.Select(v => Tuple.Create(Verdicts.Label(v), Verdicts.Color(v))).ToList(),
+                CustomLive = () => "Processor " + Compute.TotalCpu.ToString("0") + "% busy"
+            };
+            computePanel = new ComputePanel(this) { Dock = DockStyle.Right, Width = Th.D(400) };
+            computeTab = new Panel { Dock = DockStyle.Fill, Visible = false };
+            computeTab.Controls.Add(computeRadar);
+            computeTab.Controls.Add(computePanel);
+            computeRadar.BringToFront();
+            Controls.Add(computeTab);
             Controls.Add(radarTab);
             Controls.Add(settings);
             Controls.Add(log);
             Controls.Add(header);
-            radarTab.BringToFront(); settings.BringToFront(); log.BringToFront();
+            radarTab.BringToFront(); computeTab.BringToFront(); settings.BringToFront(); log.BringToFront();
 
             radar.Selected += key => SelectItem(key, false);
             radar.ModeChanged += () => { detail.Sel = null; radar.Refresh2(); detail.Invalidate(); };
+
+            computeRadar.Selected += key => SelectCompute(key == "pc" ? null : key);
+            computeRadar.ModeChanged += () => computeRadar.Refresh2();
 
             Model.Changed += () =>
             {
@@ -102,11 +130,14 @@ namespace TelemetryRadar
             });
             poller = new Thread(PollLoop) { IsBackground = true, Name = "poller" };
             poller.Start();
+            new Thread(ComputeLoop) { IsBackground = true, Name = "compute" }.Start();
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
         {
             running = false;
+            computeSource.Dispose();
+            if (tray != null) tray.Dispose();
             base.OnFormClosing(e);
         }
 
@@ -124,7 +155,9 @@ namespace TelemetryRadar
                 {
                     try
                     {
-                        foreach (var c in collector.Poll())
+                        var polled = collector.Poll();
+                        engine.SetConnections(polled);
+                        foreach (var c in polled)
                         {
                             var k = c.Pid + "|" + c.Ip + "|" + c.Port;
                             ConnInfo prev;
@@ -213,6 +246,150 @@ namespace TelemetryRadar
             return s;
         }
 
+        // ------------------------------------------------------------------ hidden compute
+        /// <summary>Looks for new processes several times a second and does the full analysis every 2 seconds.</summary>
+        void ComputeLoop()
+        {
+            var clock = DateTime.Now;
+            if (Backend.IsDemo)
+            {
+                // Play the demo's story up to now, so there's something to see straight away.
+                for (var t = clock.AddMinutes(-13); t < clock; t = t.AddSeconds(2))
+                {
+                    var warm = engine.Tick(t);
+                    if (t.AddSeconds(2) >= clock) Ui(() => ShowCompute(warm));
+                }
+            }
+            int n = 0;
+            while (running)
+            {
+                if (!Paused)
+                {
+                    try
+                    {
+                        if (n++ % 8 == 0) { var s = engine.Tick(DateTime.Now); Ui(() => ShowCompute(s)); }
+                        else if (!Backend.IsDemo) engine.Watch(DateTime.Now);
+                    }
+                    catch (Exception ex) { Debug.WriteLine(ex); }
+                }
+                Thread.Sleep(250);
+            }
+        }
+
+        void ShowCompute(ComputeSnapshot s)
+        {
+            Compute = s;
+            foreach (var a in s.Apps.Where(a => a.Verdict == Verdict.Danger))
+                if (alerted.Add(a.Key)) Alert(a);
+            if (Tab == 3) { computeRadar.Refresh2(); computePanel.Invalidate(); }
+            header.Invalidate();
+        }
+
+        void Alert(ComputeApp a)
+        {
+            Toast("Possible hidden miner: " + a.Name, false);
+            if (Backend.IsDemo || IsLinux) return;
+            try
+            {
+                if (tray == null)
+                {
+                    tray = new System.Windows.Forms.NotifyIcon { Icon = Icon, Text = "Telemetry Radar" };
+                    tray.BalloonTipClosed += (s, e) => tray.Visible = false;
+                    EventHandler show = (s, e) => { tray.Visible = false; if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); SetTab(3); };
+                    tray.BalloonTipClicked += show;
+                    tray.Click += show;
+                }
+                tray.Visible = true;
+                tray.ShowBalloonTip(15000, "Possible hidden miner", a.Name + " is using your computer without a window. Click to see why.", ToolTipIcon.Warning);
+            }
+            catch { }
+        }
+
+        List<RadarItem> BuildComputeItems()
+        {
+            var list = new List<RadarItem>();
+            var shown = Compute.Apps.Where(a => a.Flagged || a.Running && (a.Cpu >= 0.5 || a.AvgCpu >= 0.5 || a.AvgGpu >= 2)).Where(a => !computeRadar.OnlyFlagged || a.Flagged).Take(20);
+            foreach (var a in shown.OrderByDescending(a => a.Verdict).ThenBy(a => a.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                var col = Verdicts.Color(a.Verdict);
+                double load = Math.Max(a.Cpu, a.Gpu);
+                list.Add(new RadarItem
+                {
+                    Key = "cpu:" + a.Key, Title = a.Name, Icon = ComputeIcon(a), Tag = a, Active = a.Running, Flagged = a.Flagged, Badge = a.Flagged ? a.Reasons.Count : 0, Ring = col,
+                    Sub = a.Flagged ? Verdicts.Label(a.Verdict) + (a.Running ? "  ·  " + load.ToString("0") + "%" : "") : a.Gpu > a.Cpu ? "graphics " + a.Gpu.ToString("0") + "%" : a.Cpu.ToString("0.#") + "%",
+                    PacketColors = new List<Color> { col }, Rate = Math.Min(4, 0.2 + load / 8)
+                });
+            }
+            return list;
+        }
+
+        public Bitmap ComputeIcon(ComputeApp a) { return a.ExePath == null ? null : collector.IconFor(a.ExePath); }
+
+        public void SelectCompute(string key)
+        {
+            computePanel.Sel = key;
+            computeRadar.SelectedKey = key;
+            computePanel.Invalidate();
+        }
+
+        /// <summary>Finds out in the background how a program starts by itself. Returns false until that is known.</summary>
+        public bool ComputeAutostart(ComputeApp a, out List<string> found)
+        {
+            if (autostart.TryGetValue(a.Key, out found)) return found != null;
+            autostart[a.Key] = null;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                List<string> l;
+                try { l = computeSource.FindAutostart(a.ExePath); } catch { l = new List<string>(); }
+                Ui(() => { autostart[a.Key] = l; computePanel.Invalidate(); });
+            });
+            return false;
+        }
+
+        public void StopCompute(ComputeApp a)
+        {
+            if (!ConfirmDialog.Ask(this, "Stop " + a.Name + "?", "Unsaved work in it is lost. If something starts it automatically, it can come back.",
+                new List<string> { a.ExePath ?? a.ExeName, a.Procs.Count + (a.Procs.Count == 1 ? " running process" : " running processes") }, "Stop it", true)) return;
+            string err = null;
+            int ok = 0;
+            foreach (var p in a.Procs) { string e; if (computeSource.Kill(p, out e)) ok++; else err = e; }
+            Toast(err == null ? "Stopped " + a.Name : "Couldn't stop " + (ok > 0 ? "all of " : "") + a.Name + ": " + err, err == null);
+        }
+
+        AppEntry AsEntry(ComputeApp a)
+        {
+            return new AppEntry { Key = !string.IsNullOrEmpty(a.Services) ? "svc:" + a.Services : a.ExePath.ToLowerInvariant(), Name = a.Name, ExePath = a.ExePath, ExeName = a.ExeName, Publisher = a.Publisher, Services = a.Services, ServiceDisplay = a.ServiceDisplay };
+        }
+
+        public bool CanBlockCompute(ComputeApp a)
+        {
+            // Blocking works per file, so shared Windows programs such as svchost and PowerShell are left out.
+            return Backend.CanBlock && a.ExePath != null && !ComputeKB.InWindowsFolder(a.ExePath) && !blocked.Contains(AsEntry(a).Key);
+        }
+
+        public void BlockCompute(ComputeApp a) { BlockApp(AsEntry(a)); computePanel.Invalidate(); }
+
+        public void LookUpFile(ComputeApp a)
+        {
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                var h = Backend.IsDemo ? "demo" : ComputeFiles.Sha256(a.ExePath);
+                Ui(() => { if (h == null) Toast("Couldn't read the file", false); else Backend.Open("https://www.virustotal.com/gui/file/" + h); });
+            });
+        }
+
+        public void TrustCompute(ComputeApp a, bool on)
+        {
+            if (on && !ConfirmDialog.Ask(this, "Trust " + a.Name + "?", "Only do this if you installed or started it yourself. Telemetry Radar won't warn about it again unless its file changes.", new List<string> { a.ExePath ?? a.ExeName }, "It's mine")) return;
+            ThreadPool.QueueUserWorkItem(_ =>
+            {
+                string fp = on ? computeSource.Fingerprint(a.ExePath) : null;
+                trust.Save(a.Key, fp);
+                engine.SetTrusted(a.Key, fp);
+                Ui(() => Toast(on ? "Marked as yours: " + a.Name : "No longer trusted: " + a.Name, true));
+            });
+        }
+
         // ------------------------------------------------------------------ navigation
         public void SetTab(int t)
         {
@@ -220,9 +397,11 @@ namespace TelemetryRadar
             radarTab.Visible = t == 0;
             settings.Visible = t == 1;
             log.Visible = t == 2;
+            computeTab.Visible = t == 3;
             header.Invalidate();
             if (t == 1) settings.Invalidate();
             if (t == 2) log.Invalidate();
+            if (t == 3) { computeRadar.Refresh2(); computePanel.Invalidate(); }
         }
 
         public void SelectItem(string key, bool fromList = false)
