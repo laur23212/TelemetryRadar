@@ -4,7 +4,7 @@
 
 Telemetry Radar puts your computer in the middle of a live radar. Every app that talks to the internet shows up as a bubble around it. Dots fly out along each connection, coloured by what the server on the other end is known for: telemetry, ads and tracking, analytics, crash reports, or plain app traffic. Click any app to see every server it contacted, what each one is documented to collect, and how to stop it.
 
-It runs on **Windows 10/11** and on **Linux** (as an AppImage).
+It runs on **Windows 10/11** and on **Linux** (as a Flatpak or an AppImage).
 
 ![Telemetry Radar on Windows](docs/screenshots/windows-radar.png)
 
@@ -15,9 +15,10 @@ Get the latest version from the [**Releases page**](https://github.com/laur23212
 | Platform | File | Requirements |
 |---|---|---|
 | Windows 10 / 11 | [`TelemetryRadar.exe`](https://github.com/laur23212/TelemetryRadar/releases/latest/download/TelemetryRadar.exe) | .NET Framework 4.7.2+ (already part of Windows 10 1803 and later) |
-| Linux x86_64 | [`TelemetryRadar-x86_64.AppImage`](https://github.com/laur23212/TelemetryRadar/releases/latest/download/TelemetryRadar-x86_64.AppImage) | glibc 2.35+ (Ubuntu 22.04+, Debian 12+, Fedora 36+, Mint 21+, Arch, ...) |
+| Linux x86_64, with updates | [`TelemetryRadar.flatpakref`](https://laur23212.github.io/TelemetryRadar/TelemetryRadar.flatpakref) | Flatpak, glibc 2.35+ |
+| Linux x86_64 | [AppImage on the Releases page](https://github.com/laur23212/TelemetryRadar/releases/latest) | glibc 2.35+ (Ubuntu 22.04+, Debian 12+, Fedora 36+, Mint 21+, Arch, ...) |
 
-Both are single files. There's no installer and nothing else to download.
+The Windows and AppImage versions are single files. There's no installer and nothing else to download.
 
 ## Features
 
@@ -79,11 +80,17 @@ Good to know:
 2. The exe isn't code-signed yet, so SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 3. Allow the administrator prompt. It's needed to see every process's connections and to change system settings.
 
-### Linux
-1. Download `TelemetryRadar-x86_64.AppImage`.
-2. Make it executable: `chmod +x TelemetryRadar-x86_64.AppImage`, or tick "Allow executing file as program" in your file manager's Properties.
-3. Double-click it, or run `./TelemetryRadar-x86_64.AppImage`.
-   - If your distribution doesn't have FUSE 2, run `./TelemetryRadar-x86_64.AppImage --appimage-extract-and-run`.
+### Linux: Flatpak
+```bash
+flatpak install --user https://laur23212.github.io/TelemetryRadar/TelemetryRadar.flatpakref
+```
+New versions then arrive with your other Flatpak updates. Telemetry Radar has to see every program on the computer, so it runs outside the Flatpak sandbox, with the same access as the AppImage.
+
+### Linux: AppImage
+1. Download the `.AppImage` file from the [latest release](https://github.com/laur23212/TelemetryRadar/releases/latest).
+2. Make it executable: `chmod +x TelemetryRadar-*.AppImage`, or tick "Allow executing file as program" in your file manager's Properties.
+3. Double-click it, or run it from a terminal.
+   - If your distribution doesn't have FUSE 2, run it with `--appimage-extract-and-run`.
 4. Without a password you see your own apps' connections. Click **Enable full view** and enter your password to also see system services. A small read-only helper runs as root through `pkexec` and stops when you close the app.
 
 Optional environment variables on Linux:
@@ -132,6 +139,8 @@ sudo apt install mono-complete
 
 On Windows you can compile with the `csc.exe` that ships with .NET Framework, using the same files and references as in `build.sh`.
 
+The Flatpak is packed from the released AppImage by [a GitHub workflow](.github/workflows/flatpak-repo.yml) whenever a release is published, so attach the AppImage before publishing.
+
 `build-appimage.sh` bundles the Mono runtime and libgdiplus from Ubuntu 22.04 packages, so the AppImage runs on older distributions too.
 
 ### Project layout
@@ -150,7 +159,7 @@ On Windows you can compile with the `csc.exe` that ships with .NET Framework, us
 | `tests/` | Detection tests with made-up computers (`./tests/run.sh`) |
 | `src/RadarView.cs` | The animated radar |
 | `src/Views.cs`, `src/Ui.cs`, `src/MainForm.cs` | Header, detail panel, settings and log views, drawing helpers |
-| `packaging/` | AppImage launcher, desktop entry, icon and Mono config |
+| `packaging/` | AppImage launcher, desktop entry, icon, Mono config and Flatpak packaging |
 
 ## Contributing
 

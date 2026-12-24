@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.laur23212.TelemetryRadar</id>
+  <name>Telemetry Radar</name>
+  <summary>See which apps send telemetry, and turn it off</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <developer id="io.github.laur23212"><name>laur23212</name></developer>
+  <description>
+    <p>Shows which apps on your computer send telemetry, who they send it to and what that data contains, and helps you turn it off. A second radar shows which programs use your processor and graphics card.</p>
+    <p>It has to see every program on the computer, so it runs outside the Flatpak sandbox.</p>
+  </description>
+  <launchable type="desktop-id">io.github.laur23212.TelemetryRadar.desktop</launchable>
+  <url type="homepage">https://github.com/laur23212/TelemetryRadar</url>
+  <content_rating type="oars-1.1"/>
+  <releases><release version="@VERSION@" date="@DATE@"/></releases>
+</component>
